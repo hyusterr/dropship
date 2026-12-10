@@ -1,6 +1,16 @@
 
 # dropship v3
 
+> [!NOTE]
+> this is a security-hardened fork of [stowmyy/dropship](https://github.com/stowmyy/dropship). the download buttons below still point to the original project, not to this fork. build this fork from source to use it.
+>
+> changes from the original:
+> - the app no longer downloads and replaces its own executable. a new upstream version is announced with a link to its release page instead
+> - the remote server list is validated before it is written to the firewall (malformed entries and overly wide networks are dropped)
+> - `ipconfig` and `explorer` are started by full path from the windows directories, never by bare name
+> - old firewall rules are deleted one at a time by a unique name, so unrelated rules that share a name are not removed
+> - resetting the windows firewall to factory defaults needs a double-click
+
 <!--
 ```ruby
 OW2 // DROPSHIP

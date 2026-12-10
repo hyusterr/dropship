@@ -92,6 +92,7 @@ windows = {
     "Win32_NetworkManagement_WindowsFirewall",
     "Win32_System_Com",
     "Win32_System_Ole",
+    "Win32_System_SystemInformation",
   ]
 }
 

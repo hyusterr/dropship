@@ -162,7 +162,11 @@ impl TemplateApp {
                 let cache = if let Some(value) =
                     eframe::get_value::<Option<ApiCache>>(storage, CACHE_KEY)
                 {
-                    value
+                    // the cached copy was remote data once. check it again
+                    value.map(|mut cache: ApiCache| {
+                        cache.cached_api_data = cache.cached_api_data.map(api::sanitize);
+                        cache
+                    })
                 } else {
                     log::warn!("failed to load cached data");
                     None
@@ -1108,12 +1112,19 @@ impl TemplateApp {
 
                     if button.clicked() {
                         #[cfg(target_os = "windows")]
-                        if let Err(e) = std::process::Command::new("explorer")
-                            .arg("/select,")
-                            .arg(path)
-                            .spawn()
-                        {
-                            log::error!("{}", e);
+                        match firewall::win::windows_program("explorer.exe") {
+                            Some(explorer) => {
+                                if let Err(e) = std::process::Command::new(explorer)
+                                    .arg("/select,")
+                                    .arg(path)
+                                    .spawn()
+                                {
+                                    log::error!("{}", e);
+                                }
+                            }
+                            None => {
+                                log::error!("failed to find explorer.exe in the windows directory")
+                            }
                         }
 
                         should_close = true;
@@ -1130,18 +1141,8 @@ impl TemplateApp {
                             match firewall::get_dropship_rule(path) {
                                 Ok(rule) => {
                                     if let Some(rule) = rule {
-                                        if let Err(e) = unsafe { rule.SetEnabled(false.into()) } {
+                                        if let Err(e) = firewall::win::delete_rule(rule) {
                                             log::error!("{}", e);
-                                        }
-                                        let name = windows::core::BSTR::from("delete");
-                                        if let Err(e) = unsafe { rule.SetName(&name) } {
-                                            log::error!("{}", e);
-                                        }
-
-                                        if let Ok(rules) = unsafe { firewall::win::get_rules() } {
-                                            if let Err(e) = unsafe { rules.Remove(&name) } {
-                                                log::error!("{}", e);
-                                            }
                                         }
                                     }
                                 }
@@ -1648,9 +1649,14 @@ impl TemplateApp {
                     }
 
                     ui.separator();
+                    // NOTE (security hardening) this wipes every custom firewall rule on
+                    // the pc, not only dropship's. a single stray click must not do that
                     if ui
-                        .link("click to reset windows firewall to factory defaults")
-                        .clicked()
+                        .link("double-click to reset windows firewall to factory defaults")
+                        .on_hover_text(
+                            "this deletes every custom windows firewall rule on this pc, not only dropship's",
+                        )
+                        .double_clicked()
                     {
                         match unsafe { firewall::win::reset_global_windows_firewall() } {
                             Ok(_) => {
@@ -1946,32 +1952,22 @@ impl TemplateApp {
 
                             ui.separator();
 
+                            // NOTE (security hardening) this fork never downloads or
+                            // replaces its own executable. the link is built from a
+                            // constant and the parsed version, not from remote data.
                             ui.vertical_centered(|ui| {
-                                // let button = egui::Button::new("download");
-                                let button = egui::Button::new("update");
-                                let button =
-                                    ui.add_sized(egui::vec2(ui.available_width(), 16.0), button);
-
-                                if button.clicked() {
-                                    // ui.copy_text(ips.join(","));
-
-                                    // self.update_install.request(update::update(
-                                    //     update.binary.browser_download_url.clone(),
-                                    //     // self.update_progress.clone(),
-                                    //     (&self.download_total_size, &self.downloaded_size),
-                                    // ));
-
-                                    let _ = self.commands_tx.send(
-                                        dropship::Command::ApplicationUpdate {
-                                            binary_download: update
-                                                .binary
-                                                .browser_download_url
-                                                .clone(),
-                                            download_total_size: self.download_total_size.clone(),
-                                            downloaded_size: self.downloaded_size.clone(),
-                                        },
-                                    );
-                                }
+                                ui.colored_label(
+                                    ui.style().visuals.weak_text_color(),
+                                    "automatic updates are disabled in this build",
+                                );
+                                ui.hyperlink_to(
+                                    "view this release on github",
+                                    format!(
+                                        "{}/releases/tag/v{}",
+                                        dropship::GITHUB_URI,
+                                        update.version
+                                    ),
+                                );
                             });
                         }
                         update::UpdatingStatus::Downloading => {

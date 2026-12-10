@@ -30,6 +30,7 @@ pub enum Event {
     },
 
     // #[strum(detailed_message = "found new ips from online")]
+    #[allow(dead_code)] // never sent in this fork, see update.rs
     ApplicationUpdateStatusChange(update::UpdatingStatus),
 
     ProcessOpenStatusChange {

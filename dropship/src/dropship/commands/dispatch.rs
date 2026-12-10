@@ -101,40 +101,6 @@ async fn background_task(
                 });
             }
 
-            // player wants to install a version upgrade
-            Command::ApplicationUpdate {
-                ref binary_download,
-                ref download_total_size,
-                ref downloaded_size,
-            } => {
-                let binary_download = binary_download.clone();
-                let download_total_size = download_total_size.clone();
-                let downloaded_size = downloaded_size.clone();
-
-                tokio::spawn(async move {
-                    let _ = events_tx.send(Event::ApplicationUpdateStatusChange(
-                        update::UpdatingStatus::Downloading,
-                    ));
-
-                    match update::update(&binary_download, (download_total_size, downloaded_size))
-                        .await
-                    {
-                        Ok(_) => {
-                            let _ = events_tx.send(Event::ApplicationUpdateStatusChange(
-                                update::UpdatingStatus::Installed,
-                            ));
-                        }
-                        Err(e) => {
-                            log::error!("failed {}. [{}]", command, &e);
-
-                            let _ = events_tx.send(Event::ApplicationUpdateStatusChange(
-                                update::UpdatingStatus::Failed(e),
-                            ));
-                        }
-                    }
-                });
-            }
-
             // want to check if a process is open
             // this is used to detect open games
             Command::ProcessCheck { ref process_name } => {

@@ -68,21 +68,11 @@ pub fn get_dropship_rule(
 
 #[cfg(target_os = "windows")]
 pub fn delete_dropship_rules() -> windows::core::Result<()> {
-    let rules = unsafe { win::get_rules()? };
-
-    let dropship_rules = get_dropship_rules()?;
+    // collect first so nothing is removed from the collection while enumerating it
+    let dropship_rules = get_dropship_rules()?.collect::<Vec<_>>();
 
     for r in dropship_rules {
-        if let Err(e) = unsafe { r.SetEnabled(false.into()) } {
-            log::error!("{}", e);
-        }
-
-        let name = windows::core::BSTR::from("delete");
-        if let Err(e) = unsafe { r.SetName(&name) } {
-            log::error!("{}", e);
-        }
-
-        if let Err(e) = unsafe { rules.Remove(&name) } {
+        if let Err(e) = win::delete_rule(r) {
             log::error!("{}", e);
         }
     }

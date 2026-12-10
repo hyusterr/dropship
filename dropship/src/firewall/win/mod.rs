@@ -7,8 +7,8 @@ use crate::api;
 mod windows_fw;
 
 pub use windows_fw::{
-    Direction, RuleIter, bstr_to_path, delete_rule, flush_dns, get_rules, iter_rules, path_to_bstr,
-    reset_global_windows_firewall,
+    Direction, RuleIter, bstr_to_path, delete_rule, flush_dns, iter_rules, path_to_bstr,
+    reset_global_windows_firewall, windows_program,
 };
 
 pub use windows_wfp::{WfpConnection, delete_dropship_wfp};

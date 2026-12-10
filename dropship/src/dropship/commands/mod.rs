@@ -2,7 +2,6 @@ use std::{
     collections::HashSet,
     fmt,
     path::PathBuf,
-    sync::{Arc, atomic},
 };
 
 use strum::EnumMessage;
@@ -42,14 +41,6 @@ pub enum Command {
     // #[strum(detailed_message = "")]
     // TODO
     // Uninstall,
-
-    //
-    #[strum(detailed_message = "updating application")]
-    ApplicationUpdate {
-        binary_download: String,
-        download_total_size: Arc<atomic::AtomicU64>,
-        downloaded_size: Arc<atomic::AtomicU64>,
-    },
 
     #[strum(detailed_message = "checking which games are open")]
     ProcessCheck {

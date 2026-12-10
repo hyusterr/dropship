@@ -12,6 +12,7 @@ use windows::{
         System::{
             Com::{CLSCTX_ALL, CoCreateInstance},
             Ole::IEnumVARIANT,
+            SystemInformation::{GetSystemDirectoryW, GetSystemWindowsDirectoryW},
             Variant::{VARIANT, VariantClear},
         },
     },
@@ -55,15 +56,57 @@ pub fn bstr_to_path(bstr: &BSTR) -> PathBuf {
     }
 } */
 
-/// NOTE deletes by name, can remove multiple with the same name
+/// deletes exactly this rule.
+///
+/// NOTE (security hardening) the windows api can only remove rules by name, and
+/// names are not unique. so the rule is first renamed to a random name that no
+/// other rule has, then removed by that name. removing by the original name could
+/// also delete unrelated rules that happen to share it
 pub fn delete_rule(rule: INetFwRule) -> windows::core::Result<()> {
     unsafe {
-        let name = rule.Name()?;
+        let name = BSTR::from(format!("dropship/delete/{:032x}", rand::random::<u128>()));
 
         let rules = get_rules()?;
+
+        // failing to disable is not a reason to keep it
+        if let Err(e) = rule.SetEnabled(false.into()) {
+            log::error!("{}", e);
+        }
+
+        rule.SetName(&name)?;
         rules.Remove(&name)?;
         Ok(())
     }
+}
+
+/// asks windows for a directory with one of the GetXDirectoryW functions
+fn directory_from_windows(get: unsafe fn(Option<&mut [u16]>) -> u32) -> Option<PathBuf> {
+    let mut buffer = [0u16; 512];
+
+    let len = unsafe { get(Some(&mut buffer)) } as usize;
+
+    // 0 is an error. a value that is not under the buffer size means it did not fit
+    if len == 0 || len >= buffer.len() {
+        return None;
+    }
+
+    Some(PathBuf::from(OsString::from_wide(&buffer[..len])))
+}
+
+/// full path of a program in the windows system directory (C:\Windows\System32)
+///
+/// NOTE (security hardening) programs are never started by bare name. this app runs
+/// with administrator rights, and a bare name is looked up in this executable's own
+/// folder first, so a planted "ipconfig.exe" next to dropship would be started instead
+pub fn system32_program(name: &str) -> Option<PathBuf> {
+    let path = directory_from_windows(GetSystemDirectoryW)?.join(name);
+    path.is_file().then_some(path)
+}
+
+/// full path of a program in the windows directory (C:\Windows)
+pub fn windows_program(name: &str) -> Option<PathBuf> {
+    let path = directory_from_windows(GetSystemWindowsDirectoryW)?.join(name);
+    path.is_file().then_some(path)
 }
 
 /// global windows firewall rules to default
@@ -77,9 +120,12 @@ pub unsafe fn reset_global_windows_firewall() -> windows::core::Result<()> {
 
 /// runs command "ipconfig /flushdns"
 pub unsafe fn flush_dns() {
-    let output = std::process::Command::new("ipconfig")
-        .arg("/flushdns")
-        .output();
+    let Some(ipconfig) = system32_program("ipconfig.exe") else {
+        log::error!("failed to find ipconfig.exe in the windows system directory");
+        return;
+    };
+
+    let output = std::process::Command::new(ipconfig).arg("/flushdns").output();
 
     match output {
         Ok(output) if output.status.success() => {
